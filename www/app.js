@@ -15,16 +15,19 @@
       filled = true;
     });
   }
-  // ইঞ্জিন নিজে চালু না হলে একবার হাতে চালু করার চেষ্টা + কারণ দেখানো
+  // ইঞ্জিন সাড়া না দিলে প্লাগইনকে জিজ্ঞেস করে কারণ দেখানো
   function tryStart() {
     tried = true;
-    var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorNodeJS;
-    if (!P) { diag = "রোগনির্ণয়: CapacitorNodeJS প্লাগইন অ্যাপে পাওয়া যায়নি (বিল্ডে প্লাগইন ঢোকেনি)।"; return; }
-    diag = "রোগনির্ণয়: প্লাগইন আছে, ইঞ্জিন হাতে চালানো হচ্ছে…";
-    try {
-      Promise.resolve(P.start()).then(function () { diag = "রোগনির্ণয়: start() সফল — কয়েক সেকেন্ড অপেক্ষা করুন।"; misses = 0; })
-        .catch(function (err) { diag = "রোগনির্ণয়: start() ত্রুটি: " + (err && (err.message || JSON.stringify(err))); });
-    } catch (err) { diag = "রোগনির্ণয়: start() ডাকা যায়নি: " + err.message; }
+    var C = window.Capacitor, P = null;
+    try { P = (C && C.Plugins && C.Plugins.CapacitorNodeJS) || (C && C.registerPlugin && C.registerPlugin("CapacitorNodeJS")); } catch (err) { diag = "রোগনির্ণয়: প্লাগইন ধরা যায়নি: " + err.message; return; }
+    if (!P || !P.whenReady) { diag = "রোগনির্ণয়: Capacitor/প্লাগইন পাওয়া যায়নি।"; return; }
+    diag = "রোগনির্ণয়: ইঞ্জিনের অবস্থা জিজ্ঞেস করা হচ্ছে…";
+    var t = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("সময় শেষ")); }, 6000); });
+    Promise.race([Promise.resolve(P.whenReady()), t]).then(function () {
+      diag = "রোগনির্ণয়: ইঞ্জিন প্রস্তুত (Node চলছে), কিন্তু অ্যাপ 127.0.0.1:8787 এ পৌঁছাতে পারছে না — নেটওয়ার্ক/পোর্টের সমস্যা।";
+    }).catch(function (err) {
+      diag = "রোগনির্ণয়: ইঞ্জিন প্রস্তুত হয়নি (" + (err && (err.message || JSON.stringify(err))) + ") — Node চালু হয়নি বা শুরুতেই ক্র্যাশ করেছে।";
+    });
   }
   function tick() {
     j("/status").then(function (s) {
