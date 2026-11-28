@@ -1,0 +1,19 @@
+bp-forwarder/                      ← GitHub রেপোর রুট
+├── .github/
+│   └── workflows/
+│       └── build-forwarder.yml
+├── java/
+│   ├── KeepAliveService.java
+│   └── MainActivity.java
+├── www/
+│   ├── index.html
+│   ├── app.js
+│   └── nodejs/
+│       ├── index.js
+│       ├── package.json
+│       └── fbconfig.json
+├── capacitor.config.json
+├── package.json
+├── patch.py
+├── .gitignore
+└── README-BN.txt
