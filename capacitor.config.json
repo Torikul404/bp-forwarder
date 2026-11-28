@@ -1,0 +1,9 @@
+{
+  "appId": "com.boostplus.forwarder",
+  "appName": "BP Forwarder",
+  "webDir": "www",
+  "server": { "androidScheme": "http", "cleartext": true },
+  "plugins": {
+    "CapacitorNodeJS": { "nodeDir": "nodejs", "startMode": "auto" }
+  }
+}

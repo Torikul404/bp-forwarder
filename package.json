@@ -1,0 +1,6 @@
+{
+  "name": "bp-forwarder",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Boost Plus ফিড → WhatsApp গ্রুপ অটো ফরোয়ার্ডার (Android অ্যাপ)"
+}
