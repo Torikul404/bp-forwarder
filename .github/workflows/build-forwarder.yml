@@ -20,7 +20,13 @@ jobs:
         run: |
           PEER=$(npm view capacitor-nodejs peerDependencies --json 2>/dev/null || echo '{}')
           echo "plugin peer: $PEER"
-          MAJOR=$(node -e 'try{const p=JSON.parse(process.argv[1]);const m=String(p["@capacitor/core"]||"").match(/(\d+)/);console.log(m?m[1]:"6")}catch(e){console.log("6")}' "$PEER")
+          RANGE=$(node -e 'try{console.log(JSON.parse(process.argv[1])["@capacitor/core"]||"")}catch(e){console.log("")}' "$PEER")
+          echo "range: '$RANGE'"
+          MAJOR=6
+          if [ -n "$RANGE" ]; then
+            if [ -n "$(npx --yes semver -r "$RANGE" 6.1.0 || true)" ]; then MAJOR=6;
+            elif [ -n "$(npx --yes semver -r "$RANGE" 7.0.0 || true)" ]; then MAJOR=7; fi
+          fi
           echo "major=$MAJOR" >> "$GITHUB_OUTPUT"
           if [ "$MAJOR" -ge 7 ]; then echo "java=21" >> "$GITHUB_OUTPUT"; else echo "java=17" >> "$GITHUB_OUTPUT"; fi
           echo "Capacitor $MAJOR ব্যবহার হবে"
@@ -33,7 +39,7 @@ jobs:
       - name: অ্যাপের নির্ভরতা
         run: |
           M=${{ steps.cap.outputs.major }}
-          npm install --no-audit --no-fund capacitor-nodejs@latest @capacitor/core@$M @capacitor/cli@$M @capacitor/android@$M
+          npm install --legacy-peer-deps --no-audit --no-fund capacitor-nodejs@latest @capacitor/core@$M @capacitor/cli@$M @capacitor/android@$M
           npm ls --depth=0
 
       - name: Node প্রজেক্টের নির্ভরতা (Baileys)
@@ -48,6 +54,7 @@ jobs:
           npx cap add android
           python3 patch.py
           npx cap sync android
+          echo "--- Gradle সংস্করণ ---"; cat android/gradle/wrapper/gradle-wrapper.properties | grep distributionUrl
 
       - name: APK বিল্ড
         run: |
