@@ -101,7 +101,7 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../build.log || {
             echo "=========== আসল এরর (কম্পাইলার/লিংকার) ==========="
-            grep -n -i -B2 -A6 "error:\|undefined reference\|cannot find\|fatal error\|ninja: error\|FAILED: " ../build.log | head -150
+            grep -n -i -B2 -A8 "What went wrong\|Could not find method\|error:\|undefined reference\|cannot find\|fatal error\|ninja: error\|FAILED: " ../build.log | head -150
             exit 1
           }
 
