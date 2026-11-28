@@ -70,6 +70,21 @@ jobs:
           node --check index.js
           du -sh node_modules
 
+      - name: আইকন বানানোর টুল (Pillow)
+        run: python3 -c "import PIL" 2>/dev/null || pip install --break-system-packages pillow
+
+      - name: সাইন-ইন কি (GitHub Secrets থেকে)
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PW: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KS_B64" ] || [ -z "$KS_PW" ]; then
+            echo "::error::GitHub Secrets এ KEYSTORE_BASE64 ও KEYSTORE_PASSWORD নেই। Settings → Secrets and variables → Actions এ দিন।"
+            exit 1
+          fi
+          echo "$KS_B64" | tr -d ' \n\r' | base64 -d > forwarder.keystore
+          keytool -list -keystore forwarder.keystore -storepass "$KS_PW" -alias forwarder > /dev/null && echo "কি ঠিক আছে"
+
       - name: Android প্রজেক্ট বানানো
         run: |
           npx cap add android
@@ -78,6 +93,8 @@ jobs:
           echo "--- Gradle সংস্করণ ---"; cat android/gradle/wrapper/gradle-wrapper.properties | grep distributionUrl
 
       - name: APK বিল্ড
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
