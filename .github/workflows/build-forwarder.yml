@@ -34,6 +34,35 @@ jobs:
           npm install --legacy-peer-deps --no-audit --no-fund capacitor-nodejs@latest @capacitor/core@$M @capacitor/cli@$M @capacitor/android@$M
           npm ls --depth=0
 
+      # প্লাগইনের native-lib.cpp এ #include "bridge.h" আছে, কিন্তু ফাইলটার নাম Bridge.h (বড় B)।
+      # Windows/macOS এ চলে, Linux (GitHub runner) এ case-sensitive বলে "file not found" হয়।
+      # তাই যে হেডারের নাম মিলছে না, তার ছোট/বড় হাতের নামে একটা কপি বানিয়ে দেওয়া হচ্ছে।
+      - name: প্লাগইনের হেডার ফাইলের নাম ঠিক করা (Linux case-sensitivity)
+        run: |
+          python3 - <<'PY'
+          import os, re, shutil
+          d = "node_modules/capacitor-nodejs/android/src/main/cpp"
+          files = os.listdir(d)
+          lower = {f.lower(): f for f in files}
+          fixed = 0
+          for f in files:
+              if not f.endswith((".cpp", ".h", ".hpp")):
+                  continue
+              txt = open(os.path.join(d, f), encoding="utf-8", errors="ignore").read()
+              for inc in re.findall(r'#include\s+"([^"]+)"', txt):
+                  if os.path.exists(os.path.join(d, inc)):
+                      continue
+                  real = lower.get(inc.lower())
+                  if real:
+                      shutil.copy(os.path.join(d, real), os.path.join(d, inc))
+                      print("কপি:", real, "->", inc)
+                      fixed += 1
+                  else:
+                      print("সতর্কতা: হেডার পাওয়া যায়নি:", inc)
+          print("ঠিক করা হয়েছে:", fixed)
+          PY
+          ls -la node_modules/capacitor-nodejs/android/src/main/cpp
+
       - name: Node প্রজেক্টের নির্ভরতা (Baileys)
         run: |
           cd www/nodejs
