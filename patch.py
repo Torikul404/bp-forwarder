@@ -58,9 +58,10 @@ if "signingConfigs" not in g:
             signingConfig signingConfigs.forwarder
         }""", g, count=1)
     # প্রতিবার বিল্ড নম্বর বাড়ে, নাহলে ফোন "আপডেট" হিসেবে নেয় না
-    g = re.sub(r"versionCode\s+\d+", 'versionCode (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()', g, count=1)
+    g = re.sub(r"versionCode\s+\d+", 'versionCode Integer.parseInt(System.getenv("GITHUB_RUN_NUMBER") ?: "1")', g, count=1)
     bg.write_text(g, encoding="utf-8")
     assert "signingConfigs.forwarder" in g and "GITHUB_RUN_NUMBER" in g, "build.gradle প্যাচ হয়নি"
+    print("--- build.gradle (প্যাচের পর) ---"); print(g)
 
 # ---------- লোগো: রুটের icon.png থেকে সব সাইজ নিজে বানায় ----------
 from PIL import Image, ImageDraw
