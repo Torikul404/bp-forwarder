@@ -1,9 +1,0 @@
-{
-  "name": "bp-forwarder-node",
-  "version": "1.0.0",
-  "main": "index.js",
-  "private": true,
-  "dependencies": {
-    "@whiskeysockets/baileys": "6.7.9"
-  }
-}
