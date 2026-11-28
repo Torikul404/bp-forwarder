@@ -35,11 +35,12 @@ function log(m) {
   try { console.log(line); } catch (e) {}
 }
 
-let cfg = readJson(CFG_FILE, { email: '', password: '', phone: '', group: '', kinds: 'new,done' });
+let cfg = readJson(CFG_FILE, { email: '', password: '', phone: '', group: '', link: '', tplNew: '', tplDone: '', tplFund: '', hide: 'Auto-forward\nProvider:', kinds: 'new,done,fund' });
 let state = readJson(STATE_FILE, { lastTs: 0, sent: [] });
 if (!state.lastTs) { state.lastTs = Date.now(); writeJson(STATE_FILE, state); }
 const kinds = () => String(cfg.kinds || 'new,done').split(',').map(s => s.trim()).filter(Boolean);
 const digits = s => String(s || '').replace(/\D/g, '');
+const inviteCode = s => { s = String(s || '').trim(); const m = s.match(/chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9_-]{10,})/i) || s.match(/^([A-Za-z0-9_-]{16,})$/); return m ? m[1] : ''; };
 
 // ---------- Firebase (REST) ----------
 let idTok = '', refTok = '', tokExp = 0;
@@ -77,6 +78,35 @@ async function queryFeed() {
   });
 }
 
+// ---------- ম্যাসেজ পরিষ্কার ও ধরন চেনা ----------
+// hide: প্রতি লাইনে একটা শব্দ; যে লাইনে শব্দটা থাকবে সেই লাইন গ্রুপে যাবে না
+function clean(text) {
+  const words = String(cfg.hide == null ? '' : cfg.hide).split('\n').map(s => s.trim().toLowerCase()).filter(Boolean);
+  let lines = String(text || '').replace(/\r/g, '').split('\n');
+  if (words.length) lines = lines.filter(l => !words.some(w => l.toLowerCase().includes(w)));
+  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+// ফিডের লেখার প্রথম লাইন দেখে ধরন: fund / done / new (না মিললে ফিডের নিজের kind)
+function classify(d) {
+  const first = String(d.text || '').split('\n').map(s => s.trim()).find(Boolean) || '';
+  if (/ফান্ড\s*অ্যাড/.test(first)) return 'fund';
+  if (/অর্ডার\s*সম্পন্ন/.test(first)) return 'done';
+  if (/অর্ডার/.test(first)) return 'new';
+  return d.kind;
+}
+
+// ---------- ম্যাসেজ টেমপ্লেট ----------
+// {text}=পুরো লেখা, {line1}..{line9}=নির্দিষ্ট লাইন, {kind}=new/done, {date} {time}=বাংলাদেশ সময়
+function render(it) {
+  const tpl = String((it.kind === 'done' ? cfg.tplDone : it.kind === 'fund' ? cfg.tplFund : cfg.tplNew) || '').replace(/\r/g, '');
+  if (!tpl.trim()) return it.text;
+  const lines = String(it.text || '').replace(/\r/g, '').split('\n');
+  const bd = new Date((it.ts || Date.now()) + 6 * 3600 * 1000).toISOString();
+  const out = tpl.replace(/\{(text|kind|date|time|line([1-9]))\}/g, (m, k, n) =>
+    k === 'text' ? it.text : k === 'kind' ? it.kind : k === 'date' ? bd.substr(0, 10) : k === 'time' ? bd.substr(11, 5) : (lines[Number(n) - 1] || '').trim());
+  return out.trim() || it.text;
+}
+
 // ---------- পাঠানোর লাইন ----------
 const queue = [];
 let sock = null, ready = false, groupJid = '', sending = false;
@@ -87,7 +117,7 @@ async function pump() {
     while (queue.length && ready) {
       const it = queue[0];
       try {
-        await sock.sendMessage(groupJid, { text: it.text });
+        await sock.sendMessage(groupJid, { text: render(it) });
         queue.shift();
         state.sent.push(it.id); if (state.sent.length > 300) state.sent = state.sent.slice(-300);
         state.lastTs = Math.max(state.lastTs, it.ts); writeJson(STATE_FILE, state);
@@ -110,7 +140,8 @@ async function feedLoop() {
       await ensureTok();
       const docs = await queryFeed();
       for (const d of docs) {
-        if (!kinds().includes(d.kind)) continue;
+        d.kind = classify(d); d.text = clean(d.text);
+        if (!d.text || !kinds().includes(d.kind)) continue;
         if (state.sent.includes(d.id) || queue.some(q => q.id === d.id)) continue;
         queue.push(d);
       }
@@ -132,7 +163,20 @@ async function resolveGroup() {
   if (!sock || !ready) return;
   const groups = Object.values(await sock.groupFetchAllParticipating());
   S.groups = groups.map(g => g.subject);
-  if (!cfg.group) { S.group = 'গ্রুপের নাম দিন'; return; }
+  const code = inviteCode(cfg.link);
+  if (cfg.link && !code) { S.group = 'গ্রুপ লিংকটা ঠিক নয়'; return; }
+  if (code) {
+    let info;
+    try { info = await sock.groupGetInviteInfo(code); }
+    catch (e) { S.group = 'লিংক কাজ করছে না: ' + e.message; log(S.group); return; }
+    if (!groups.some(x => x.id === info.id)) {
+      try { await sock.groupAcceptInvite(code); log('লিংক দিয়ে গ্রুপে ঢুকলাম: ' + info.subject); }
+      catch (e) { S.group = 'গ্রুপে ঢোকা যায়নি (অ্যাডমিন অনুমোদন লাগতে পারে): ' + e.message; log(S.group); return; }
+    }
+    groupJid = info.id; S.group = 'ঠিক আছে: ' + info.subject; log('গ্রুপ পাওয়া গেছে (লিংক): ' + info.subject);
+    return;
+  }
+  if (!cfg.group) { S.group = 'গ্রুপের লিংক বা নাম দিন'; return; }
   const g = groups.find(x => String(x.subject).trim().toLowerCase() === String(cfg.group).trim().toLowerCase());
   if (!g) { S.group = '"' + cfg.group + '" নামে গ্রুপ মেলেনি'; return; }
   groupJid = g.id; S.group = 'ঠিক আছে: ' + g.subject; log('গ্রুপ পাওয়া গেছে: ' + g.subject);
@@ -182,19 +226,24 @@ function restartWA() { genId++; ready = false; try { sock && sock.end && sock.en
 
 // ---------- স্থানীয় HTTP API ----------
 function json(res, o, code) { res.writeHead(code || 200, { 'Content-Type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(o)); }
-function body(req, cb) { let b = ''; req.on('data', c => { b += c; if (b.length > 20000) req.destroy(); }); req.on('end', () => { try { cb(JSON.parse(b || '{}')); } catch (e) { cb({}); } }); }
+function body(req, cb) { let b = ''; req.on('data', c => { b += c; if (b.length > 40000) req.destroy(); }); req.on('end', () => { try { cb(JSON.parse(b || '{}')); } catch (e) { cb({}); } }); }
 http.createServer((req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*'); res.setHeader('Access-Control-Allow-Headers', 'Content-Type'); res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const u = req.url.split('?')[0];
   if (req.method === 'GET' && u === '/status') return json(res, Object.assign({ ok: true }, S));
-  if (req.method === 'GET' && u === '/config') return json(res, { email: cfg.email, phone: cfg.phone, group: cfg.group, kinds: cfg.kinds, hasPassword: !!cfg.password });
+  if (req.method === 'GET' && u === '/config') return json(res, { email: cfg.email, phone: cfg.phone, group: cfg.group, link: cfg.link || '', tplNew: cfg.tplNew || '', tplDone: cfg.tplDone || '', tplFund: cfg.tplFund || '', hide: cfg.hide == null ? '' : cfg.hide, kinds: cfg.kinds, hasPassword: !!cfg.password });
   if (req.method === 'POST' && u === '/config') return body(req, b => {
-    const phoneChanged = digits(b.phone) !== digits(cfg.phone), groupChanged = String(b.group || '') !== String(cfg.group || '');
+    const phoneChanged = digits(b.phone) !== digits(cfg.phone), groupChanged = String(b.group || '') !== String(cfg.group || '') || String(b.link || '') !== String(cfg.link || '');
     if (typeof b.email === 'string') cfg.email = b.email.trim();
     if (typeof b.password === 'string' && b.password) cfg.password = b.password;
     if (typeof b.phone === 'string') cfg.phone = digits(b.phone);
     if (typeof b.group === 'string') cfg.group = b.group.trim();
+    if (typeof b.link === 'string') cfg.link = b.link.trim();
+    if (typeof b.tplNew === 'string') cfg.tplNew = b.tplNew.slice(0, 2000);
+    if (typeof b.tplDone === 'string') cfg.tplDone = b.tplDone.slice(0, 2000);
+    if (typeof b.tplFund === 'string') cfg.tplFund = b.tplFund.slice(0, 2000);
+    if (typeof b.hide === 'string') cfg.hide = b.hide.slice(0, 1000);
     if (typeof b.kinds === 'string') cfg.kinds = b.kinds;
     writeJson(CFG_FILE, cfg); idTok = ''; log('সেটিংস সেভ হয়েছে');
     if (phoneChanged && baileys && sock && !sock.authState.creds.registered) restartWA();
