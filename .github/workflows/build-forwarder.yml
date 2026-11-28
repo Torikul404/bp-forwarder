@@ -15,21 +15,13 @@ jobs:
         with:
           node-version: 20
 
-      - name: Capacitor সংস্করণ বাছাই (capacitor-nodejs প্লাগইনের সাথে মিলিয়ে)
+      # capacitor-nodejs-এর সর্বশেষ সংস্করণ Capacitor 7+ চায় (Capacitor 6 এর সাথে নেটিভ লাইব্রেরি
+      # বিল্ড ফেইল করছিল), তাই Capacitor 7 + Java 21 স্থির করা হলো।
+      - name: Capacitor সংস্করণ (স্থির)
         id: cap
         run: |
-          PEER=$(npm view capacitor-nodejs peerDependencies --json 2>/dev/null || echo '{}')
-          echo "plugin peer: $PEER"
-          RANGE=$(node -e 'try{console.log(JSON.parse(process.argv[1])["@capacitor/core"]||"")}catch(e){console.log("")}' "$PEER")
-          echo "range: '$RANGE'"
-          MAJOR=6
-          if [ -n "$RANGE" ]; then
-            if [ -n "$(npx --yes semver -r "$RANGE" 6.1.0 || true)" ]; then MAJOR=6;
-            elif [ -n "$(npx --yes semver -r "$RANGE" 7.0.0 || true)" ]; then MAJOR=7; fi
-          fi
-          echo "major=$MAJOR" >> "$GITHUB_OUTPUT"
-          if [ "$MAJOR" -ge 7 ]; then echo "java=21" >> "$GITHUB_OUTPUT"; else echo "java=17" >> "$GITHUB_OUTPUT"; fi
-          echo "Capacitor $MAJOR ব্যবহার হবে"
+          echo "major=7" >> "$GITHUB_OUTPUT"
+          echo "java=21" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
         with:
@@ -60,7 +52,12 @@ jobs:
         run: |
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../build.log || {
+            echo "=========== আসল এরর (কম্পাইলার/লিংকার) ==========="
+            grep -n -i -B2 -A6 "error:\|undefined reference\|cannot find\|fatal error\|ninja: error\|FAILED: " ../build.log | head -150
+            exit 1
+          }
 
       - name: APK আপলোড
         uses: actions/upload-artifact@v4
