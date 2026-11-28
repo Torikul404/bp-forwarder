@@ -1,4 +1,16 @@
 'use strict';
+// ---- শুরুতেই: ক্র্যাশ ধরা ও লগ জমানো (ইঞ্জিন কেন চালু হয়নি সেটা অ্যাপের "লগ" এ দেখা যাবে) ----
+const EARLY = [];
+function log(m) {
+  const line = new Date().toISOString().substr(11, 8) + ' ' + m;
+  EARLY.push(line); if (EARLY.length > 60) EARLY.shift();
+  try { console.log(line); } catch (e) {}
+}
+process.on('uncaughtException', e => log('uncaught: ' + (e && (e.stack || e.message) || e)));
+process.on('unhandledRejection', e => log('unhandled: ' + (e && (e.stack || e.message) || e)));
+// প্লাগইনের ব্রিজ লোড করলে ইঞ্জিন "ready" সংকেত পাঠায় (whenReady এর জন্য)
+try { require('bridge'); log('bridge লোড হয়েছে'); } catch (e) { log('bridge লোড হয়নি: ' + e.message); }
+log('Node ' + process.version + ' চালু হয়েছে');
 // BP Forwarder — অ্যাপের ভেতরে চলা Node.js ব্যাকএন্ড
 // ফিডে (Firestore) নতুন অর্ডার/সম্পন্ন অর্ডার এলে WhatsApp গ্রুপে পাঠায়।
 // UI ও এই প্রোগ্রাম কথা বলে http://127.0.0.1:8787 দিয়ে।
@@ -13,8 +25,10 @@ const POLL_MS = 15000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // ---------- স্থায়ী ফোল্ডার ----------
+// মোবাইল Node এ os.homedir() এরর দিতে পারে — তাই প্রতিটা নিরাপদে ডাকা হয়
+const safe = f => { try { return f(); } catch (e) { return ''; } };
 function pickBase() {
-  const c = [process.env.DATADIR, process.env.HOME, os.homedir && os.homedir(), os.tmpdir()].filter(Boolean);
+  const c = [process.env.DATADIR, process.env.HOME, safe(() => os.homedir()), process.env.TMPDIR, safe(() => os.tmpdir())].filter(Boolean);
   for (const x of c) {
     try { const d = path.join(x, 'bp-fwd'); fs.mkdirSync(d, { recursive: true }); fs.accessSync(d, fs.constants.W_OK); return d; } catch (e) {}
   }
@@ -23,17 +37,13 @@ function pickBase() {
 const BASE = pickBase();
 const CFG_FILE = BASE && path.join(BASE, 'config.json');
 const STATE_FILE = BASE && path.join(BASE, 'state.json');
-const AUTH_DIR = path.join(BASE || os.tmpdir(), 'auth');
+const AUTH_DIR = path.join(BASE || process.env.TMPDIR || safe(() => os.tmpdir()) || '/data/local/tmp', 'auth');
+log('ডেটা ফোল্ডার: ' + (BASE || '(নেই!)'));
 const readJson = (f, d) => { try { return Object.assign({}, d, JSON.parse(fs.readFileSync(f, 'utf8'))); } catch (e) { return d; } };
 const writeJson = (f, o) => { if (!f) return; try { fs.writeFileSync(f, JSON.stringify(o)); } catch (e) { log('সেভ হয়নি: ' + e.message); } };
 
 // ---------- স্ট্যাটাস ও লগ ----------
-const S = { wa: 'শুরু হচ্ছে', pairing: '', group: '', groups: [], feed: 'শুরু হচ্ছে', queue: 0, sent: 0, last: '', base: BASE || '(সেভ হবে না!)', log: [] };
-function log(m) {
-  const line = new Date().toISOString().substr(11, 8) + ' ' + m;
-  S.log.push(line); if (S.log.length > 60) S.log.shift();
-  try { console.log(line); } catch (e) {}
-}
+const S = { wa: 'শুরু হচ্ছে', pairing: '', group: '', groups: [], feed: 'শুরু হচ্ছে', queue: 0, sent: 0, last: '', base: BASE || '(সেভ হবে না!)', log: EARLY };
 
 let cfg = readJson(CFG_FILE, { email: '', password: '', phone: '', group: '', link: '', tplNew: '', tplDone: '', tplFund: '', hide: 'Auto-forward\nProvider:', kinds: 'new,done,fund' });
 let state = readJson(STATE_FILE, { lastTs: 0, sent: [] });
@@ -257,7 +267,5 @@ http.createServer((req, res) => {
   json(res, { ok: false, error: 'not_found' }, 404);
 }).on('error', e => log('সার্ভার ত্রুটি: ' + e.message)).listen(PORT, '127.0.0.1', () => log('স্থানীয় সার্ভার চালু :' + PORT + ' | ফোল্ডার: ' + S.base));
 
-process.on('unhandledRejection', e => log('unhandled: ' + (e && e.message || e)));
-process.on('uncaughtException', e => log('uncaught: ' + (e && e.message || e)));
 feedLoop();
 connectWA();
