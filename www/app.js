@@ -2,18 +2,29 @@
   "use strict";
   var API = "http://127.0.0.1:8787";
   var $ = function (s) { return document.querySelector(s); };
-  var filled = false, misses = 0;
+  var filled = false, misses = 0, diag = "", tried = false;
   function j(path, opt) { return fetch(API + path, opt).then(function (r) { return r.json(); }); }
   function cls(el, text, c) { el.textContent = text; el.className = c || ""; }
 
   function loadCfg() {
     return j("/config").then(function (c) {
-      $("#email").value = c.email || ""; $("#phone").value = c.phone || ""; $("#group").value = c.group || "";
+      $("#email").value = c.email || ""; $("#phone").value = c.phone || ""; $("#group").value = c.group || ""; $("#link").value = c.link || ""; $("#tplNew").value = c.tplNew || ""; $("#tplDone").value = c.tplDone || ""; $("#tplFund").value = c.tplFund || ""; $("#hide").value = c.hide || "";
       var k = String(c.kinds || "new,done").split(",");
-      $("#kNew").checked = k.indexOf("new") >= 0; $("#kDone").checked = k.indexOf("done") >= 0;
+      $("#kNew").checked = k.indexOf("new") >= 0; $("#kDone").checked = k.indexOf("done") >= 0; $("#kFund").checked = k.indexOf("fund") >= 0;
       $("#pwHint").textContent = c.hasPassword ? "(সেভ করা আছে)" : "";
       filled = true;
     });
+  }
+  // ইঞ্জিন নিজে চালু না হলে একবার হাতে চালু করার চেষ্টা + কারণ দেখানো
+  function tryStart() {
+    tried = true;
+    var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorNodeJS;
+    if (!P) { diag = "রোগনির্ণয়: CapacitorNodeJS প্লাগইন অ্যাপে পাওয়া যায়নি (বিল্ডে প্লাগইন ঢোকেনি)।"; return; }
+    diag = "রোগনির্ণয়: প্লাগইন আছে, ইঞ্জিন হাতে চালানো হচ্ছে…";
+    try {
+      Promise.resolve(P.start()).then(function () { diag = "রোগনির্ণয়: start() সফল — কয়েক সেকেন্ড অপেক্ষা করুন।"; misses = 0; })
+        .catch(function (err) { diag = "রোগনির্ণয়: start() ত্রুটি: " + (err && (err.message || JSON.stringify(err))); });
+    } catch (err) { diag = "রোগনির্ণয়: start() ডাকা যায়নি: " + err.message; }
   }
   function tick() {
     j("/status").then(function (s) {
@@ -26,15 +37,17 @@
       $("#log").textContent = (s.log || []).slice().reverse().join("\n") + "\n\nফোল্ডার: " + s.base + (s.groups && s.groups.length ? "\nআপনার গ্রুপ: " + s.groups.join(", ") : "");
       $("#pairCard").hidden = !s.pairing; $("#pairCode").textContent = s.pairing || "";
       if (!filled) loadCfg().catch(function () {});
-    }).catch(function () {
+    }).catch(function (e) {
       misses++;
-      cls($("#sNode"), misses > 3 ? "চালু হয়নি — অ্যাপ বন্ধ করে আবার খুলুন" : "চালু হচ্ছে…", misses > 3 ? "bad" : "warn");
+      if (misses > 8 && !tried) tryStart();
+      cls($("#sNode"), misses > 8 ? "চালু হয়নি — অ্যাপ বন্ধ করে আবার খুলুন" : "চালু হচ্ছে…", misses > 8 ? "bad" : "warn");
+      if (misses > 8) $("#log").textContent = "ইঞ্জিনের সাথে যোগাযোগ হচ্ছে না (" + e.message + ")\n" + diag;
     });
   }
   $("#save").onclick = function () {
-    var k = []; if ($("#kNew").checked) k.push("new"); if ($("#kDone").checked) k.push("done");
+    var k = []; if ($("#kNew").checked) k.push("new"); if ($("#kDone").checked) k.push("done"); if ($("#kFund").checked) k.push("fund");
     $("#saveMsg").textContent = "…";
-    j("/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: $("#email").value, password: $("#password").value, phone: $("#phone").value, group: $("#group").value, kinds: k.join(",") }) })
+    j("/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: $("#email").value, password: $("#password").value, phone: $("#phone").value, group: $("#group").value, link: $("#link").value, tplNew: $("#tplNew").value, tplDone: $("#tplDone").value, tplFund: $("#tplFund").value, hide: $("#hide").value, kinds: k.join(",") }) })
       .then(function () { $("#password").value = ""; $("#saveMsg").textContent = "✅ সেভ হয়েছে"; filled = false; tick(); })
       .catch(function (e) { $("#saveMsg").textContent = "সেভ হয়নি: " + e.message; });
   };

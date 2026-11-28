@@ -15,14 +15,15 @@ h2{font-size:15px;margin:0 0 8px;color:var(--mut);font-weight:600}
 .row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--bd)}
 .row:last-child{border:0}.row span:first-child{color:var(--mut)}.row span:last-child{text-align:right;word-break:break-word}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
-input{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:11px;font:inherit;margin:4px 0 10px}
+input,textarea{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:11px;font:inherit;margin:4px 0 10px}
+textarea{resize:vertical}
 label{font-size:13px;color:var(--mut)}
 button{background:var(--ac);color:#04121f;border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600}
 button.g{background:transparent;color:var(--bad);border:1px solid var(--bad)}
 .code{font-size:34px;letter-spacing:6px;text-align:center;font-weight:700;color:var(--warn);padding:10px 0}
 .hint{font-size:13px;color:var(--mut)}
 pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--mut);max-height:220px;overflow:auto}
-.kinds{display:flex;gap:16px;margin:4px 0 12px}.kinds label{color:var(--tx);font-size:15px}.kinds input{width:auto;margin:0 6px 0 0}
+.kinds{display:flex;flex-wrap:wrap;gap:8px 16px;margin:4px 0 12px}.kinds label{color:var(--tx);font-size:15px}.kinds input{width:auto;margin:0 6px 0 0}
 </style>
 </head>
 <body>
@@ -53,16 +54,28 @@ pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;color:var
   <input id="password" type="password" autocomplete="off" placeholder="পরিবর্তন করতে চাইলে লিখুন">
   <label>ফরোয়ার্ডারের WhatsApp নম্বর (দেশের কোডসহ, যেমন 8801XXXXXXXXX)</label>
   <input id="phone" inputmode="numeric" autocomplete="off">
-  <label>WhatsApp গ্রুপের নাম (হুবহু)</label>
+  <label>WhatsApp গ্রুপের লিংক (সবচেয়ে নির্ভরযোগ্য — দিলে নাম লাগবে না)</label>
+  <input id="link" inputmode="url" autocomplete="off" placeholder="https://chat.whatsapp.com/XXXXXXXX">
+  <label>অথবা WhatsApp গ্রুপের নাম (হুবহু)</label>
   <input id="group" autocomplete="off">
   <label>কোন ম্যাসেজ যাবে</label>
   <div class="kinds">
     <label><input type="checkbox" id="kNew" checked>নতুন অর্ডার</label>
     <label><input type="checkbox" id="kDone" checked>সম্পন্ন অর্ডার</label>
+    <label><input type="checkbox" id="kFund" checked>ফান্ড অ্যাড</label>
   </div>
+  <label>নতুন অর্ডারের ম্যাসেজের ছাঁচ (খালি রাখলে ফিডের লেখা হুবহু যাবে)</label>
+  <textarea id="tplNew" rows="5" placeholder="🆕 নতুন অর্ডার&#10;{text}"></textarea>
+  <label>সম্পন্ন অর্ডারের ম্যাসেজের ছাঁচ</label>
+  <textarea id="tplDone" rows="5" placeholder="✅ সম্পন্ন&#10;{text}"></textarea>
+  <label>ফান্ড অ্যাডের ম্যাসেজের ছাঁচ</label>
+  <textarea id="tplFund" rows="4"></textarea>
+  <label>যে লাইন গ্রুপে যাবে না (প্রতি লাইনে একটা শব্দ — যে লাইনে শব্দটা থাকবে সেটা বাদ)</label>
+  <textarea id="hide" rows="3" placeholder="Auto-forward&#10;Provider:"></textarea>
+  <p class="hint">ব্যবহারযোগ্য: <b>{text}</b> পুরো লেখা · <b>{line1}</b> … <b>{line9}</b> নির্দিষ্ট লাইন · <b>{date}</b> <b>{time}</b> বাংলাদেশ সময়। নিজের লেখা, ইমোজি বা লাইন সাজানো যাবে।</p>
   <button id="save">সেভ করুন</button>
   <p class="hint" id="saveMsg"></p>
-  <p class="hint">নম্বরটা অবশ্যই ওই গ্রুপের সদস্য হতে হবে। মূল নম্বর নয়, আলাদা একটা নম্বর ব্যবহার করুন।</p>
+  <p class="hint">লিংক দিলে ফরোয়ার্ডার নম্বরটা গ্রুপে সদস্য না থাকলে লিংক দিয়ে নিজেই ঢুকে পড়বে (গ্রুপে "অ্যাডমিন অনুমোদন" চালু থাকলে অ্যাডমিনকে Accept করতে হবে)। নম্বরটা অবশ্যই ওই গ্রুপের সদস্য হতে হবে। মূল নম্বর নয়, আলাদা একটা নম্বর ব্যবহার করুন।</p>
 </div>
 
 <div class="card">
