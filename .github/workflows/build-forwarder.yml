@@ -1,1 +1,62 @@
+name: Build Forwarder APK
 
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Capacitor সংস্করণ বাছাই (capacitor-nodejs প্লাগইনের সাথে মিলিয়ে)
+        id: cap
+        run: |
+          PEER=$(npm view capacitor-nodejs peerDependencies --json 2>/dev/null || echo '{}')
+          echo "plugin peer: $PEER"
+          MAJOR=$(node -e 'try{const p=JSON.parse(process.argv[1]);const m=String(p["@capacitor/core"]||"").match(/(\d+)/);console.log(m?m[1]:"6")}catch(e){console.log("6")}' "$PEER")
+          echo "major=$MAJOR" >> "$GITHUB_OUTPUT"
+          if [ "$MAJOR" -ge 7 ]; then echo "java=21" >> "$GITHUB_OUTPUT"; else echo "java=17" >> "$GITHUB_OUTPUT"; fi
+          echo "Capacitor $MAJOR ব্যবহার হবে"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ steps.cap.outputs.java }}
+
+      - name: অ্যাপের নির্ভরতা
+        run: |
+          M=${{ steps.cap.outputs.major }}
+          npm install --no-audit --no-fund capacitor-nodejs@latest @capacitor/core@$M @capacitor/cli@$M @capacitor/android@$M
+          npm ls --depth=0
+
+      - name: Node প্রজেক্টের নির্ভরতা (Baileys)
+        run: |
+          cd www/nodejs
+          npm install --omit=dev --no-audit --no-fund
+          node --check index.js
+          du -sh node_modules
+
+      - name: Android প্রজেক্ট বানানো
+        run: |
+          npx cap add android
+          python3 patch.py
+          npx cap sync android
+
+      - name: APK বিল্ড
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: APK আপলোড
+        uses: actions/upload-artifact@v4
+        with:
+          name: bp-forwarder-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
