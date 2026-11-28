@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>BP Forwarder</title>
+<style>
+:root{--bg:#0f1720;--card:#16212d;--bd:#243447;--tx:#e6edf3;--mut:#8aa0b4;--ac:#4aa3ff;--ok:#34d399;--bad:#f87171;--warn:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.5 system-ui,sans-serif;padding:max(14px,env(safe-area-inset-top)) 14px max(20px,env(safe-area-inset-bottom))}
+h1{font-size:20px;margin:4px 0 12px}
+h2{font-size:15px;margin:0 0 8px;color:var(--mut);font-weight:600}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px dashed var(--bd)}
+.row:last-child{border:0}.row span:first-child{color:var(--mut)}.row span:last-child{text-align:right;word-break:break-word}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+input{width:100%;background:var(--bg);color:var(--tx);border:1px solid var(--bd);border-radius:10px;padding:11px;font:inherit;margin:4px 0 10px}
+label{font-size:13px;color:var(--mut)}
+button{background:var(--ac);color:#04121f;border:0;border-radius:10px;padding:11px 14px;font:inherit;font-weight:600}
+button.g{background:transparent;color:var(--bad);border:1px solid var(--bad)}
+.code{font-size:34px;letter-spacing:6px;text-align:center;font-weight:700;color:var(--warn);padding:10px 0}
+.hint{font-size:13px;color:var(--mut)}
+pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;color:var(--mut);max-height:220px;overflow:auto}
+.kinds{display:flex;gap:16px;margin:4px 0 12px}.kinds label{color:var(--tx);font-size:15px}.kinds input{width:auto;margin:0 6px 0 0}
+</style>
+</head>
+<body>
+<h1>📲 BP Forwarder</h1>
+
+<div class="card" id="pairCard" hidden>
+  <h2>WhatsApp পেয়ারিং কোড</h2>
+  <div class="code" id="pairCode"></div>
+  <p class="hint">যে নম্বরটা দিয়েছেন তার WhatsApp খুলুন → ⋮ → <b>Linked devices</b> → <b>Link a device</b> → <b>Link with phone number instead</b> → এই কোড বসান।</p>
+</div>
+
+<div class="card">
+  <h2>অবস্থা</h2>
+  <div class="row"><span>অ্যাপের ইঞ্জিন</span><span id="sNode">…</span></div>
+  <div class="row"><span>WhatsApp</span><span id="sWa">…</span></div>
+  <div class="row"><span>গ্রুপ</span><span id="sGroup">…</span></div>
+  <div class="row"><span>ফিড</span><span id="sFeed">…</span></div>
+  <div class="row"><span>অপেক্ষায়</span><span id="sQueue">0</span></div>
+  <div class="row"><span>পাঠানো হয়েছে</span><span id="sSent">0</span></div>
+  <div class="row"><span>সর্বশেষ</span><span id="sLast">—</span></div>
+</div>
+
+<div class="card">
+  <h2>সেটিংস</h2>
+  <label>ফিডের অ্যাডমিন ইমেইল (অ্যাপে যেটা দিয়ে লগইন করেন)</label>
+  <input id="email" type="email" autocomplete="off">
+  <label>পাসওয়ার্ড <span id="pwHint" class="hint"></span></label>
+  <input id="password" type="password" autocomplete="off" placeholder="পরিবর্তন করতে চাইলে লিখুন">
+  <label>ফরোয়ার্ডারের WhatsApp নম্বর (দেশের কোডসহ, যেমন 8801XXXXXXXXX)</label>
+  <input id="phone" inputmode="numeric" autocomplete="off">
+  <label>WhatsApp গ্রুপের নাম (হুবহু)</label>
+  <input id="group" autocomplete="off">
+  <label>কোন ম্যাসেজ যাবে</label>
+  <div class="kinds">
+    <label><input type="checkbox" id="kNew" checked>নতুন অর্ডার</label>
+    <label><input type="checkbox" id="kDone" checked>সম্পন্ন অর্ডার</label>
+  </div>
+  <button id="save">সেভ করুন</button>
+  <p class="hint" id="saveMsg"></p>
+  <p class="hint">নম্বরটা অবশ্যই ওই গ্রুপের সদস্য হতে হবে। মূল নম্বর নয়, আলাদা একটা নম্বর ব্যবহার করুন।</p>
+</div>
+
+<div class="card">
+  <h2>লগ</h2>
+  <pre id="log">…</pre>
+  <p style="margin:10px 0 0"><button class="g" id="reset">WhatsApp লিংক রিসেট</button></p>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>
