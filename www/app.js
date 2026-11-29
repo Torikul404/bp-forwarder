@@ -15,18 +15,25 @@
       filled = true;
     });
   }
-  // ইঞ্জিন সাড়া না দিলে প্লাগইনকে জিজ্ঞেস করে কারণ দেখানো
-  function tryStart() {
+  // ইঞ্জিন নিজে চালু করা (manual মোড) — ত্রুটি হলে লগ বক্সে কারণ দেখা যাবে
+  function bootEngine() {
     tried = true;
     var C = window.Capacitor, P = null;
-    try { P = (C && C.Plugins && C.Plugins.CapacitorNodeJS) || (C && C.registerPlugin && C.registerPlugin("CapacitorNodeJS")); } catch (err) { diag = "রোগনির্ণয়: প্লাগইন ধরা যায়নি: " + err.message; return; }
-    if (!P || !P.whenReady) { diag = "রোগনির্ণয়: Capacitor/প্লাগইন পাওয়া যায়নি।"; return; }
-    diag = "রোগনির্ণয়: ইঞ্জিনের অবস্থা জিজ্ঞেস করা হচ্ছে…";
-    var t = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("সময় শেষ")); }, 6000); });
-    Promise.race([Promise.resolve(P.whenReady()), t]).then(function () {
-      diag = "রোগনির্ণয়: ইঞ্জিন প্রস্তুত (Node চলছে), কিন্তু অ্যাপ 127.0.0.1:8787 এ পৌঁছাতে পারছে না — নেটওয়ার্ক/পোর্টের সমস্যা।";
+    try { P = (C && C.Plugins && C.Plugins.CapacitorNodeJS) || (C && C.registerPlugin && C.registerPlugin("CapacitorNodeJS")); }
+    catch (err) { diag = "রোগনির্ণয়: প্লাগইন ধরা যায়নি: " + err.message; return; }
+    if (!P || !P.start) { diag = "রোগনির্ণয়: Capacitor/প্লাগইন পাওয়া যায়নি (বিল্ডে প্লাগইন ঢোকেনি)।"; return; }
+    diag = "রোগনির্ণয়: ইঞ্জিন চালু করার অনুরোধ পাঠানো হয়েছে…";
+    Promise.resolve(P.start({ nodeDir: "nodejs" })).then(function () {
+      diag = "রোগনির্ণয়: start() সফল — Node চালু হচ্ছে…";
+      var t = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("সময় শেষ")); }, 15000); });
+      return Promise.race([Promise.resolve(P.whenReady()), t]).then(function () {
+        diag = "রোগনির্ণয়: ইঞ্জিন প্রস্তুত; কিন্তু 127.0.0.1:8787 এ পৌঁছানো যাচ্ছে না।";
+      }, function (err) {
+        diag = "রোগনির্ণয়: start() সফল কিন্তু ইঞ্জিন ১৫ সেকেন্ডেও প্রস্তুত হয়নি (" + (err && err.message) + ") — Node শুরুতেই ক্র্যাশ করে থাকতে পারে।";
+      });
     }).catch(function (err) {
-      diag = "রোগনির্ণয়: ইঞ্জিন প্রস্তুত হয়নি (" + (err && (err.message || JSON.stringify(err))) + ") — Node চালু হয়নি বা শুরুতেই ক্র্যাশ করেছে।";
+      var m = err && (err.message || JSON.stringify(err)) || "অজানা";
+      diag = /already|running|started/i.test(m) ? "রোগনির্ণয়: ইঞ্জিন আগেই চালু (" + m + ")" : "রোগনির্ণয়: start() ত্রুটি: " + m;
     });
   }
   function tick() {
@@ -42,9 +49,8 @@
       if (!filled) loadCfg().catch(function () {});
     }).catch(function (e) {
       misses++;
-      if (misses > 8 && !tried) tryStart();
       cls($("#sNode"), misses > 8 ? "চালু হয়নি — অ্যাপ বন্ধ করে আবার খুলুন" : "চালু হচ্ছে…", misses > 8 ? "bad" : "warn");
-      if (misses > 8) $("#log").textContent = "ইঞ্জিনের সাথে যোগাযোগ হচ্ছে না (" + e.message + ")\n" + diag;
+      if (misses > 4) $("#log").textContent = "ইঞ্জিনের সাথে যোগাযোগ হচ্ছে না (" + e.message + ")\n" + diag;
     });
   }
   $("#save").onclick = function () {
@@ -58,5 +64,5 @@
     if (!confirm("WhatsApp লিংক মুছে আবার পেয়ারিং করবেন?")) return;
     j("/reset", { method: "POST" }).then(tick);
   };
-  tick(); setInterval(tick, 2000);
+  bootEngine(); tick(); setInterval(tick, 2000);
 })();
