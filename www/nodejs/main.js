@@ -162,7 +162,7 @@ async function feedLoop() {
 
 // ---------- WhatsApp (Baileys) ----------
 let baileys = null;
-try { baileys = require('@whiskeysockets/baileys'); } catch (e) { S.wa = 'Baileys লোড হয়নি: ' + e.message; log(S.wa); }
+try { baileys = require('@whiskeysockets/baileys'); let bv = ''; try { bv = require('@whiskeysockets/baileys/package.json').version; } catch (e) {} log('Baileys লোড হয়েছে ' + bv); } catch (e) { S.wa = 'Baileys লোড হয়নি: ' + e.message; log(S.wa); }
 const silent = { level: 'silent', child() { return silent; }, trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
 let connecting = false, genId = 0;
 
@@ -197,34 +197,46 @@ async function connectWA() {
     const make = baileys.default || baileys.makeWASocket;
     const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
     const { state: auth, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-    let version; try { version = (await fetchLatestBaileysVersion()).version; } catch (e) {}
+    // fetchLatestBaileysVersion() এখন পুরনো ভার্সন দেয় ও WhatsApp জোড়া লাগাতে দেয় না; তাই সরাসরি WhatsApp Web থেকে বর্তমান ভার্সন আনা হয়
+    let version;
+    try {
+      if (typeof baileys.fetchLatestWaWebVersion === 'function') {
+        const r = await baileys.fetchLatestWaWebVersion({});
+        if (r && r.version && r.isLatest !== false) { version = r.version; log('WA Web ভার্সন: ' + version.join('.')); }
+        else log('WA Web ভার্সন আনা যায়নি' + (r && r.error ? ': ' + (r.error.message || r.error) : ''));
+      }
+    } catch (e) { log('fetchLatestWaWebVersion ব্যর্থ: ' + e.message); }
+    if (!version) { try { version = (await fetchLatestBaileysVersion()).version; log('বিকল্প ভার্সন: ' + version.join('.')); } catch (e) { log('ভার্সন আনা যায়নি (ডিফল্ট চলবে)'); } }
     sock = make(Object.assign({ auth, logger: silent, browser: Browsers.macOS('Chrome'), markOnlineOnConnect: false, syncFullHistory: false }, version ? { version } : {}));
     S.wa = 'সংযোগ হচ্ছে…';
     sock.ev.on('creds.update', saveCreds);
-    if (!sock.authState.creds.registered) {
-      if (!cfg.phone) { S.wa = 'পেয়ারিংয়ের জন্য WhatsApp নম্বর দিন'; }
-      else setTimeout(async () => {
-        if (my !== genId) return;
-        try { S.pairing = await sock.requestPairingCode(digits(cfg.phone)); S.wa = 'পেয়ারিং কোড বসান'; log('পেয়ারিং কোড তৈরি'); }
-        catch (e) { S.wa = 'কোড আনা যায়নি: ' + e.message; log(S.wa); }
-      }, 3000);
-    }
+    // পেয়ারিং কোড: সার্ভারের pair-device সংকেত (qr ইভেন্ট) এলে একবারই চাওয়া হয়; না এলে ১০ সেকেন্ড পরে
+    let asked = false;
+    const askCode = async () => {
+      if (asked || my !== genId || sock.authState.creds.registered) return;
+      if (!cfg.phone) { S.wa = 'পেয়ারিংয়ের জন্য WhatsApp নম্বর দিন'; return; }
+      asked = true;
+      try { S.pairing = await sock.requestPairingCode(digits(cfg.phone)); S.wa = 'পেয়ারিং কোড বসান'; log('পেয়ারিং কোড তৈরি (' + digits(cfg.phone) + ')'); }
+      catch (e) { S.wa = 'কোড আনা যায়নি: ' + e.message; log(S.wa); }
+    };
+    if (!sock.authState.creds.registered) setTimeout(askCode, 10000);
     sock.ev.on('connection.update', async u => {
       if (my !== genId) return;
       const { connection, lastDisconnect } = u;
+      if (u.qr) askCode();
       if (connection === 'open') {
         ready = true; S.wa = 'সংযুক্ত'; S.pairing = ''; log('WhatsApp সংযুক্ত');
         try { await resolveGroup(); } catch (e) { log('গ্রুপ খোঁজা ব্যর্থ: ' + e.message); }
         pump();
       }
       if (connection === 'close') {
-        ready = false; connecting = false;
+        ready = false; connecting = false; S.pairing = ''; // পুরনো (মেয়াদ-শেষ) কোড যেন দেখা না যায়
         const code = lastDisconnect && lastDisconnect.error && lastDisconnect.error.output && lastDisconnect.error.output.statusCode;
         if (code === DisconnectReason.loggedOut) {
           try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch (e) {}
           S.wa = 'লগআউট হয়েছে — আবার পেয়ারিং করুন'; S.pairing = ''; log(S.wa);
           setTimeout(connectWA, 3000);
-        } else { S.wa = 'সংযোগ ছিন্ন (' + code + '), আবার চেষ্টা'; setTimeout(connectWA, 3000); }
+        } else { S.wa = 'সংযোগ ছিন্ন (' + code + '), আবার চেষ্টা'; log(S.wa + (lastDisconnect && lastDisconnect.error ? ' — ' + lastDisconnect.error.message : '')); setTimeout(connectWA, 3000); }
       }
     });
   } catch (e) { S.wa = 'WhatsApp ত্রুটি: ' + e.message; log(S.wa); setTimeout(connectWA, 10000); }
