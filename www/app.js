@@ -49,7 +49,7 @@
       cls($("#sFeed"), s.feed, /^ঠিক/.test(s.feed) ? "ok" : /সমস্যা/.test(s.feed) ? "bad" : "warn");
       $("#sQueue").textContent = s.queue; $("#sSent").textContent = s.sent; $("#sLast").textContent = s.last || "—";
       $("#log").textContent = (s.log || []).slice().reverse().join("\n") + "\n\nফোল্ডার: " + s.base + (s.groups && s.groups.length ? "\nআপনার গ্রুপ: " + s.groups.join(", ") : "");
-      $("#pairCard").hidden = !s.pairing; $("#pairCode").textContent = s.pairing || "";
+      $("#pairCard").hidden = !s.pairing; $("#pairCode").textContent = s.pairing || ""; $("#pairNum").textContent = s.phone || "";
       if (!filled) loadCfg().catch(function () {});
     }).catch(function (e) {
       misses++;
