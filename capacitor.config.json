@@ -4,6 +4,7 @@
   "webDir": "www",
   "server": { "androidScheme": "http", "cleartext": true },
   "plugins": {
-    "CapacitorNodeJS": { "nodeDir": "nodejs", "startMode": "manual" }
+    "CapacitorNodeJS": { "nodeDir": "nodejs", "startMode": "manual" },
+    "NodeJS": { "nodeDir": "nodejs", "startMode": "manual" }
   }
 }
