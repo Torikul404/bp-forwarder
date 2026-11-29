@@ -176,7 +176,20 @@ try { baileys = require('@whiskeysockets/baileys'); let bv = ''; try { bv = requ
     log('@whiskeysockets এ: ' + (fs.existsSync(bq) ? fs.readdirSync(bq).join(' ') : 'নেই'));
   } catch (e2) { log('node_modules দেখা যায়নি: ' + e2.message); }
 }
-const silent = { level: 'silent', child() { return silent; }, trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
+// Baileys এর warn/error আমাদের "লগ" এ দেখানো হয় (আগে সব চুপ ছিল, তাই লুকানো এরর দেখা যেত না)
+let lastWaLog = '';
+const fmtWa = (o, m) => {
+  let s = typeof o === 'string' ? o : (m || '');
+  if (o && typeof o === 'object') { const e = o.err || o.error || o; const em = e && (e.message || e.msg); if (em) s += ' ' + em; const st = e && e.output && e.output.statusCode; if (st) s += ' (' + st + ')'; }
+  return String(s).replace(/\s+/g, ' ').trim().slice(0, 170);
+};
+const waLogger = (() => {
+  const l = { level: 'warn', child() { return l; }, trace() {}, debug() {}, info() {}, fatal() {},
+    warn(o, m) { const t = fmtWa(o, m); if (t && t !== lastWaLog) { lastWaLog = t; log('WA warn: ' + t); } },
+    error(o, m) { const t = fmtWa(o, m); if (t && t !== lastWaLog) { lastWaLog = t; log('WA error: ' + t); } } };
+  return l;
+})();
+const silent = waLogger;
 let connecting = false, genId = 0;
 
 async function resolveGroup() {
@@ -243,7 +256,7 @@ async function connectWA() {
       if (asked || my !== genId || sock.authState.creds.registered) return;
       if (!cfg.phone) { S.wa = 'পেয়ারিংয়ের জন্য WhatsApp নম্বর দিন'; return; }
       asked = true;
-      try { S.pairing = await sock.requestPairingCode(digits(cfg.phone)); S.wa = 'পেয়ারিং কোড বসান'; log('পেয়ারিং কোড তৈরি (' + digits(cfg.phone) + ')'); }
+      try { S.pairing = await sock.requestPairingCode(digits(cfg.phone)); S.phone = digits(cfg.phone); S.wa = 'পেয়ারিং কোড বসান'; log('পেয়ারিং কোড তৈরি (' + digits(cfg.phone) + ')'); }
       catch (e) { S.wa = 'কোড আনা যায়নি: ' + e.message; log(S.wa); }
     };
     if (!sock.authState.creds.registered) setTimeout(askCode, 10000);
