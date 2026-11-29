@@ -90,6 +90,8 @@ jobs:
           npx cap add android
           python3 patch.py
           npx cap sync android
+          echo "--- capacitor.plugins.json ---"; cat android/app/src/main/assets/capacitor.plugins.json
+          grep -qi "nodejs" android/app/src/main/assets/capacitor.plugins.json || { echo "::error::capacitor-nodejs প্লাগইন অ্যাপে রেজিস্টার হয়নি (capacitor.plugins.json এ নেই)"; exit 1; }
           echo "--- Gradle সংস্করণ ---"; cat android/gradle/wrapper/gradle-wrapper.properties | grep distributionUrl
 
       - name: APK বিল্ড
