@@ -2,7 +2,7 @@
   "use strict";
   var API = "http://127.0.0.1:8787";
   var $ = function (s) { return document.querySelector(s); };
-  var filled = false, misses = 0, diag = "", tried = false;
+  var filled = false, misses = 0, diag = "", tried = false, startedAt = 0;
   function j(path, opt) { return fetch(API + path, opt).then(function (r) { return r.json(); }); }
   function cls(el, text, c) { el.textContent = text; el.className = c || ""; }
 
@@ -15,25 +15,26 @@
       filled = true;
     });
   }
-  // ইঞ্জিন নিজে চালু করা (manual মোড) — ত্রুটি হলে লগ বক্সে কারণ দেখা যাবে
+  // ইঞ্জিন নিজে চালু করা (manual মোড) — Capacitor এর নিচের স্তরের ডাক দিয়ে; ত্রুটি হলে লগ বক্সে কারণ দেখা যাবে
   function bootEngine() {
     tried = true;
-    var C = window.Capacitor, P = null;
-    try { P = (C && C.Plugins && C.Plugins.CapacitorNodeJS) || (C && C.registerPlugin && C.registerPlugin("CapacitorNodeJS")); }
-    catch (err) { diag = "রোগনির্ণয়: প্লাগইন ধরা যায়নি: " + err.message; return; }
-    if (!P || !P.start) { diag = "রোগনির্ণয়: Capacitor/প্লাগইন পাওয়া যায়নি (বিল্ডে প্লাগইন ঢোকেনি)।"; return; }
-    diag = "রোগনির্ণয়: ইঞ্জিন চালু করার অনুরোধ পাঠানো হয়েছে…";
-    Promise.resolve(P.start({ nodeDir: "nodejs" })).then(function () {
-      diag = "রোগনির্ণয়: start() সফল — Node চালু হচ্ছে…";
-      var t = new Promise(function (_, rej) { setTimeout(function () { rej(new Error("সময় শেষ")); }, 15000); });
-      return Promise.race([Promise.resolve(P.whenReady()), t]).then(function () {
-        diag = "রোগনির্ণয়: ইঞ্জিন প্রস্তুত; কিন্তু 127.0.0.1:8787 এ পৌঁছানো যাচ্ছে না।";
-      }, function (err) {
-        diag = "রোগনির্ণয়: start() সফল কিন্তু ইঞ্জিন ১৫ সেকেন্ডেও প্রস্তুত হয়নি (" + (err && err.message) + ") — Node শুরুতেই ক্র্যাশ করে থাকতে পারে।";
-      });
+    var C = window.Capacitor;
+    if (!C) { diag = "রোগনির্ণয়: Capacitor পাওয়া যায়নি (ওয়েবভিউ সমস্যা)।"; return; }
+    var names = (C.PluginHeaders || []).map(function (h) { return h.name; });
+    var base = "রোগনির্ণয়: নেটিভ প্লাগইন তালিকা: " + (names.join(", ") || "(খালি)") + (names.indexOf("CapacitorNodeJS") >= 0 ? "" : "\n⚠️ CapacitorNodeJS তালিকায় নেই — প্লাগইন রেজিস্টার হয়নি");
+    diag = base;
+    var p;
+    try {
+      if (C.nativePromise) p = C.nativePromise("CapacitorNodeJS", "start", { nodeDir: "nodejs" });
+      else if (C.registerPlugin) p = C.registerPlugin("CapacitorNodeJS").start({ nodeDir: "nodejs" });
+      else { diag = base + "\nCapacitor এ নেটিভ ডাকার API নেই।"; return; }
+    } catch (err) { diag = base + "\nstart() ডাকা যায়নি: " + err.message; return; }
+    Promise.resolve(p).then(function () {
+      startedAt = Date.now(); diag = base + "\nstart() সফল — Node চালু হচ্ছে…";
     }).catch(function (err) {
-      var m = err && (err.message || JSON.stringify(err)) || "অজানা";
-      diag = /already|running|started/i.test(m) ? "রোগনির্ণয়: ইঞ্জিন আগেই চালু (" + m + ")" : "রোগনির্ণয়: start() ত্রুটি: " + m;
+      var m = (err && (err.message || err.errorMessage || JSON.stringify(err))) || "অজানা";
+      if (/already|running|started/i.test(m)) { startedAt = Date.now(); diag = base + "\nইঞ্জিন আগেই চালু (" + m + ")"; }
+      else diag = base + "\nstart() ত্রুটি: " + m;
     });
   }
   function tick() {
@@ -50,7 +51,7 @@
     }).catch(function (e) {
       misses++;
       cls($("#sNode"), misses > 8 ? "চালু হয়নি — অ্যাপ বন্ধ করে আবার খুলুন" : "চালু হচ্ছে…", misses > 8 ? "bad" : "warn");
-      if (misses > 4) $("#log").textContent = "ইঞ্জিনের সাথে যোগাযোগ হচ্ছে না (" + e.message + ")\n" + diag;
+      if (misses > 4) $("#log").textContent = "ইঞ্জিনের সাথে যোগাযোগ হচ্ছে না (" + e.message + ")\n" + diag + (startedAt && Date.now() - startedAt > 20000 ? "\n⚠️ start() সফল হলেও সার্ভার সাড়া দিচ্ছে না — Node শুরুতেই ক্র্যাশ করে থাকতে পারে।" : "");
     });
   }
   $("#save").onclick = function () {
