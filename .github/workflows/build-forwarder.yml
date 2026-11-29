@@ -28,20 +28,31 @@ jobs:
           distribution: temurin
           java-version: ${{ steps.cap.outputs.java }}
 
+      # npm এর "capacitor-nodejs" একটা পুরনো পরিত্যক্ত প্যাকেজ (Node 12)। আসল প্লাগইন (Node 18) GitHub Releases এর .tgz এ।
       - name: অ্যাপের নির্ভরতা
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           M=${{ steps.cap.outputs.major }}
-          npm install --legacy-peer-deps --no-audit --no-fund capacitor-nodejs@latest @capacitor/core@$M @capacitor/cli@$M @capacitor/android@$M
+          TAG=v1.0.0-beta.9
+          curl -fsSL -H "Authorization: Bearer $GH_TOKEN" "https://api.github.com/repos/hampoelz/Capacitor-NodeJS/releases/tags/$TAG" -o rel.json
+          URL=$(python3 -c "import json;a=json.load(open('rel.json'))['assets'];print(next((x['browser_download_url'] for x in a if x['name'].endswith('.tgz')),''))")
+          echo "রিলিজের ফাইলগুলো:"; python3 -c "import json;[print(' -',x['name']) for x in json.load(open('rel.json'))['assets']]"
+          if [ -z "$URL" ]; then echo "::error::$TAG রিলিজে .tgz ফাইল পাওয়া যায়নি"; exit 1; fi
+          echo "প্লাগইন: $URL"
+          npm install --legacy-peer-deps --no-audit --no-fund "$URL" @capacitor/core@$M @capacitor/cli@$M @capacitor/android@$M
           npm ls --depth=0
+          grep -o '"version": *"[^"]*"' node_modules/capacitor-nodejs/package.json | head -1
 
-      # প্লাগইনের native-lib.cpp এ #include "bridge.h" আছে, কিন্তু ফাইলটার নাম Bridge.h (বড় B)।
-      # Windows/macOS এ চলে, Linux (GitHub runner) এ case-sensitive বলে "file not found" হয়।
-      # তাই যে হেডারের নাম মিলছে না, তার ছোট/বড় হাতের নামে একটা কপি বানিয়ে দেওয়া হচ্ছে।
+      # কিছু প্লাগইন সংস্করণে native-lib.cpp এ #include "bridge.h" থাকে কিন্তু ফাইলের নাম Bridge.h — Linux এ case-sensitive বলে
+      # "file not found" হয়। তাই যে হেডারের নাম মিলছে না তার একটা কপি বানানো হয়। (ফোল্ডার না থাকলে কিছুই করে না)
       - name: প্লাগইনের হেডার ফাইলের নাম ঠিক করা (Linux case-sensitivity)
         run: |
           python3 - <<'PY'
           import os, re, shutil
           d = "node_modules/capacitor-nodejs/android/src/main/cpp"
+          if not os.path.isdir(d):
+              print("cpp ফোল্ডার নেই — কিছু করার দরকার নেই"); raise SystemExit(0)
           files = os.listdir(d)
           lower = {f.lower(): f for f in files}
           fixed = 0
@@ -61,7 +72,6 @@ jobs:
                       print("সতর্কতা: হেডার পাওয়া যায়নি:", inc)
           print("ঠিক করা হয়েছে:", fixed)
           PY
-          ls -la node_modules/capacitor-nodejs/android/src/main/cpp
 
       - name: Node প্রজেক্টের নির্ভরতা (Baileys)
         run: |
