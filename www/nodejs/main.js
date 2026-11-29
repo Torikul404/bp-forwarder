@@ -162,7 +162,19 @@ async function feedLoop() {
 
 // ---------- WhatsApp (Baileys) ----------
 let baileys = null;
-try { baileys = require('@whiskeysockets/baileys'); let bv = ''; try { bv = require('@whiskeysockets/baileys/package.json').version; } catch (e) {} log('Baileys লোড হয়েছে ' + bv); } catch (e) { S.wa = 'Baileys লোড হয়নি: ' + e.message; log(S.wa); }
+try { baileys = require('@whiskeysockets/baileys'); let bv = ''; try { bv = require('@whiskeysockets/baileys/package.json').version; } catch (e) {} log('Baileys লোড হয়েছে ' + bv); } catch (e) {
+  S.wa = 'Baileys লোড হয়নি: ' + String(e.message).split('\n')[0]; log(S.wa);
+  // রোগনির্ণয়: ফোনে node_modules এ কী কী আছে
+  try {
+    const nm = path.join(__dirname, 'node_modules');
+    const top = fs.readdirSync(nm).filter(n => !n.startsWith('.'));
+    log('node_modules এ ' + top.length + 'টা: ' + top.slice(0, 70).join(' '));
+    const ls = path.join(nm, 'libsignal');
+    log('libsignal ফোল্ডার: ' + (fs.existsSync(ls) ? 'আছে → ' + fs.readdirSync(ls).join(' ') : 'নেই'));
+    const bq = path.join(nm, '@whiskeysockets');
+    log('@whiskeysockets এ: ' + (fs.existsSync(bq) ? fs.readdirSync(bq).join(' ') : 'নেই'));
+  } catch (e2) { log('node_modules দেখা যায়নি: ' + e2.message); }
+}
 const silent = { level: 'silent', child() { return silent; }, trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {} };
 let connecting = false, genId = 0;
 
