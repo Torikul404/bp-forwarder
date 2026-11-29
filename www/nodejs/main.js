@@ -162,6 +162,7 @@ async function feedLoop() {
 
 // ---------- WhatsApp (Baileys) ----------
 let baileys = null;
+let failCount = 0; // পরপর কতবার সংযোগ ব্যর্থ — দেরি বাড়াতে
 try { baileys = require('@whiskeysockets/baileys'); let bv = ''; try { bv = require('@whiskeysockets/baileys/package.json').version; } catch (e) {} log('Baileys লোড হয়েছে ' + bv); } catch (e) {
   S.wa = 'Baileys লোড হয়নি: ' + String(e.message).split('\n')[0]; log(S.wa);
   // রোগনির্ণয়: ফোনে node_modules এ কী কী আছে
@@ -202,6 +203,28 @@ async function resolveGroup() {
   groupJid = g.id; S.group = 'ঠিক আছে: ' + g.subject; log('গ্রুপ পাওয়া গেছে: ' + g.subject);
 }
 
+// ---------- WhatsApp Web এর বর্তমান ভার্সন (Baileys এর নিজের ফাংশনের উপর নির্ভর না করে) ----------
+let waVer = null, waVerAt = 0;
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
+async function getText(url, headers) {
+  const r = await fetch(url, { headers: Object.assign({ 'User-Agent': UA }, headers || {}), signal: AbortSignal.timeout(15000) });
+  const t = await r.text(); log(url.replace(/^https:\/\//, '').slice(0, 40) + ' → HTTP ' + r.status + ', ' + t.length + ' বাইট');
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return t;
+}
+async function getWaVersion(force) {
+  if (!force && waVer && Date.now() - waVerAt < 5 * 60 * 1000) return waVer;
+  const tries = [
+    async () => { const t = await getText('https://web.whatsapp.com/sw.js', { 'Sec-Fetch-Dest': 'script', 'Sec-Fetch-Mode': 'same-origin', 'Sec-Fetch-Site': 'same-origin', Accept: '*/*' }); const m = t.match(/\\?"client_revision\\?":\s*(\d+)/); if (!m) throw new Error('client_revision পাওয়া যায়নি'); return [2, 3000, +m[1]]; },
+    async () => { const t = await getText('https://raw.githubusercontent.com/wppconnect-team/wa-version/main/versions.json'); const all = (t.match(/2\.3000\.(\d+)/g) || []).map(x => +x.split('.')[2]); if (!all.length) throw new Error('ভার্সন পাওয়া যায়নি'); return [2, 3000, Math.max.apply(null, all)]; }
+  ];
+  for (const f of tries) {
+    try { const v = await f(); waVer = v; waVerAt = Date.now(); log('WA Web ভার্সন: ' + v.join('.')); return v; }
+    catch (e) { log('ভার্সন আনতে ব্যর্থ: ' + e.message); }
+  }
+  return null;
+}
+
 async function connectWA() {
   if (!baileys || connecting) return;
   connecting = true; const my = ++genId;
@@ -209,16 +232,8 @@ async function connectWA() {
     const make = baileys.default || baileys.makeWASocket;
     const { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } = baileys;
     const { state: auth, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-    // fetchLatestBaileysVersion() এখন পুরনো ভার্সন দেয় ও WhatsApp জোড়া লাগাতে দেয় না; তাই সরাসরি WhatsApp Web থেকে বর্তমান ভার্সন আনা হয়
-    let version;
-    try {
-      if (typeof baileys.fetchLatestWaWebVersion === 'function') {
-        const r = await baileys.fetchLatestWaWebVersion({});
-        if (r && r.version && r.isLatest !== false) { version = r.version; log('WA Web ভার্সন: ' + version.join('.')); }
-        else log('WA Web ভার্সন আনা যায়নি' + (r && r.error ? ': ' + (r.error.message || r.error) : ''));
-      }
-    } catch (e) { log('fetchLatestWaWebVersion ব্যর্থ: ' + e.message); }
-    if (!version) { try { version = (await fetchLatestBaileysVersion()).version; log('বিকল্প ভার্সন: ' + version.join('.')); } catch (e) { log('ভার্সন আনা যায়নি (ডিফল্ট চলবে)'); } }
+    let version = await getWaVersion(failCount >= 2);
+    if (!version) { try { version = (await fetchLatestBaileysVersion()).version; log('বিকল্প (Baileys) ভার্সন: ' + version.join('.')); } catch (e) { log('ভার্সন আনা যায়নি (ডিফল্ট চলবে)'); } }
     sock = make(Object.assign({ auth, logger: silent, browser: Browsers.macOS('Chrome'), markOnlineOnConnect: false, syncFullHistory: false }, version ? { version } : {}));
     S.wa = 'সংযোগ হচ্ছে…';
     sock.ev.on('creds.update', saveCreds);
@@ -237,7 +252,7 @@ async function connectWA() {
       const { connection, lastDisconnect } = u;
       if (u.qr) askCode();
       if (connection === 'open') {
-        ready = true; S.wa = 'সংযুক্ত'; S.pairing = ''; log('WhatsApp সংযুক্ত');
+        ready = true; failCount = 0; S.wa = 'সংযুক্ত'; S.pairing = ''; log('WhatsApp সংযুক্ত');
         try { await resolveGroup(); } catch (e) { log('গ্রুপ খোঁজা ব্যর্থ: ' + e.message); }
         pump();
       }
@@ -248,7 +263,15 @@ async function connectWA() {
           try { fs.rmSync(AUTH_DIR, { recursive: true, force: true }); } catch (e) {}
           S.wa = 'লগআউট হয়েছে — আবার পেয়ারিং করুন'; S.pairing = ''; log(S.wa);
           setTimeout(connectWA, 3000);
-        } else { S.wa = 'সংযোগ ছিন্ন (' + code + '), আবার চেষ্টা'; log(S.wa + (lastDisconnect && lastDisconnect.error ? ' — ' + lastDisconnect.error.message : '')); setTimeout(connectWA, 3000); }
+        } else if (code === DisconnectReason.restartRequired) {
+          log('পেয়ারিং সম্পন্ন, পুনরায় সংযোগ (515)'); setTimeout(connectWA, 500);
+        } else {
+          failCount++;
+          const wait = Math.min(120000, 4000 * Math.pow(2, Math.min(failCount - 1, 5)));
+          S.wa = 'সংযোগ ছিন্ন (' + code + '), ' + Math.round(wait / 1000) + ' সেকেন্ড পর আবার';
+          log(S.wa + (lastDisconnect && lastDisconnect.error ? ' — ' + lastDisconnect.error.message : ''));
+          setTimeout(connectWA, wait);
+        }
       }
     });
   } catch (e) { S.wa = 'WhatsApp ত্রুটি: ' + e.message; log(S.wa); setTimeout(connectWA, 10000); }
