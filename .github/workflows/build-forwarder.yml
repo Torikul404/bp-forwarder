@@ -79,6 +79,10 @@ jobs:
           npm install --omit=dev --no-audit --no-fund
           node --check index.js
           du -sh node_modules
+          echo "--- libsignal যাচাই ---"
+          ls node_modules | wc -l
+          ls -la node_modules/libsignal 2>&1 | head -15 || true
+          node -e "require.resolve('libsignal'); console.log('libsignal resolve OK')" || { echo "::error::libsignal ইনস্টল হয়নি (www/nodejs/node_modules এ নেই)"; exit 1; }
 
       - name: আইকন বানানোর টুল (Pillow)
         run: python3 -c "import PIL" 2>/dev/null || pip install --break-system-packages pillow
@@ -102,6 +106,10 @@ jobs:
           npx cap sync android
           echo "--- capacitor.plugins.json ---"; cat android/app/src/main/assets/capacitor.plugins.json
           grep -qi "nodejs" android/app/src/main/assets/capacitor.plugins.json || { echo "::error::capacitor-nodejs প্লাগইন অ্যাপে রেজিস্টার হয়নি (capacitor.plugins.json এ নেই)"; exit 1; }
+          echo "--- assets এ libsignal ---"
+          ls android/app/src/main/assets/public/nodejs/node_modules | wc -l
+          ls android/app/src/main/assets/public/nodejs/node_modules/libsignal 2>&1 | head -10
+          test -f android/app/src/main/assets/public/nodejs/node_modules/libsignal/package.json || { echo "::error::cap sync এর পর assets এ libsignal নেই"; exit 1; }
           echo "--- Gradle সংস্করণ ---"; cat android/gradle/wrapper/gradle-wrapper.properties | grep distributionUrl
 
       - name: APK বিল্ড
@@ -116,6 +124,13 @@ jobs:
             grep -n -i -B2 -A8 "What went wrong\|Could not find method\|error:\|undefined reference\|cannot find\|fatal error\|ninja: error\|FAILED: " ../build.log | head -150
             exit 1
           }
+
+      - name: APK এর ভেতরে libsignal আছে কিনা
+        run: |
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          echo "APK এ node_modules ফাইল সংখ্যা:"; unzip -l $APK | grep -c "assets/public/nodejs/node_modules/" || true
+          echo "APK এ libsignal ফাইল সংখ্যা:"; unzip -l $APK | grep -c "assets/public/nodejs/node_modules/libsignal/" || true
+          unzip -l $APK | grep "node_modules/libsignal/" | head -8 || true
 
       - name: APK আপলোড
         uses: actions/upload-artifact@v4
