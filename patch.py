@@ -35,6 +35,11 @@ if vg.exists():
     t = re.sub(r"minSdkVersion\s*=\s*\d+", "minSdkVersion = 24", t)
     vg.write_text(t, encoding="utf-8")
 
+# ---------- অ্যাপের শিরোনামে বিল্ড নম্বর (কোন সংস্করণ ফোনে আছে বোঝার জন্য) ----------
+import os
+ih = pathlib.Path("www/index.html")
+ih.write_text(ih.read_text(encoding="utf-8").replace("__BUILD__", "#" + os.environ.get("GITHUB_RUN_NUMBER", "dev")), encoding="utf-8")
+
 # ---------- স্থির সাইন-ইন কি (যেন নতুন APK পুরনোটার উপরেই আপডেট হয়) ----------
 # কি ফাইলটা রেপোতে থাকে না; workflow GitHub Secret (KEYSTORE_BASE64) থেকে forwarder.keystore বানিয়ে দেয়
 ks_src = pathlib.Path("forwarder.keystore")
