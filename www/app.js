@@ -21,12 +21,15 @@
     var C = window.Capacitor;
     if (!C) { diag = "রোগনির্ণয়: Capacitor পাওয়া যায়নি (ওয়েবভিউ সমস্যা)।"; return; }
     var names = (C.PluginHeaders || []).map(function (h) { return h.name; });
-    var base = "রোগনির্ণয়: নেটিভ প্লাগইন তালিকা: " + (names.join(", ") || "(খালি)") + (names.indexOf("CapacitorNodeJS") >= 0 ? "" : "\n⚠️ CapacitorNodeJS তালিকায় নেই — প্লাগইন রেজিস্টার হয়নি");
+    // প্লাগইনটা নেটিভে "NodeJS" নামে রেজিস্টার হয় (কিছু সংস্করণে "CapacitorNodeJS")
+    var PN = names.indexOf("NodeJS") >= 0 ? "NodeJS" : names.indexOf("CapacitorNodeJS") >= 0 ? "CapacitorNodeJS" : "";
+    var base = "রোগনির্ণয়: নেটিভ প্লাগইন তালিকা: " + (names.join(", ") || "(খালি)") + (PN ? "\nপ্লাগইন: " + PN : "\n⚠️ NodeJS তালিকায় নেই — প্লাগইন রেজিস্টার হয়নি");
+    if (!PN) { diag = base; return; }
     diag = base;
     var p;
     try {
-      if (C.nativePromise) p = C.nativePromise("CapacitorNodeJS", "start", { nodeDir: "nodejs" });
-      else if (C.registerPlugin) p = C.registerPlugin("CapacitorNodeJS").start({ nodeDir: "nodejs" });
+      if (C.nativePromise) p = C.nativePromise(PN, "start", { nodeDir: "nodejs" });
+      else if (C.registerPlugin) p = C.registerPlugin(PN).start({ nodeDir: "nodejs" });
       else { diag = base + "\nCapacitor এ নেটিভ ডাকার API নেই।"; return; }
     } catch (err) { diag = base + "\nstart() ডাকা যায়নি: " + err.message; return; }
     Promise.resolve(p).then(function () {
